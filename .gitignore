@@ -1,0 +1,13 @@
+# notes / course material
+CLAUDE.md
+reference/
+
+# data and outputs
+data/
+*.zip
+runs/
+
+# environment
+.venv/
+__pycache__/
+.ipynb_checkpoints/
