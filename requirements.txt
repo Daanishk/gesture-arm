@@ -1,0 +1,2 @@
+# mediapipe pulls in OpenCV (opencv-contrib-python) and numpy
+mediapipe==1.3.0
