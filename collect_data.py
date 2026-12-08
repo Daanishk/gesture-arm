@@ -1,4 +1,6 @@
 import cv2
+import os
+from datetime import datetime
 
 def main():
     cap = cv2.VideoCapture(0)
@@ -6,6 +8,9 @@ def main():
     if not cap.isOpened():
         print("Could not open camera")
         return
+
+    os.makedirs("data", exist_ok=True)
+    count = 0
 
     while True:
         ok, frame = cap.read()
@@ -19,6 +24,16 @@ def main():
 
         if key == ord("q"):
             break
+
+        if key == ord(" "):
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+            path = os.path.join("data", stamp + ".jpg")
+
+            if cv2.imwrite(path, frame):
+                count += 1
+                print("Saved image", count)
+            else:
+                print("Could not save image")
 
     cap.release()
     cv2.destroyAllWindows()
