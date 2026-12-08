@@ -2,6 +2,8 @@ import cv2
 import os
 from datetime import datetime
 
+CLASSES = ["open_palm", "thumbs_up", "peace", "call_me", "rock", "none"]
+
 def main():
     cap = cv2.VideoCapture(0)
 
@@ -9,8 +11,14 @@ def main():
         print("Could not open camera")
         return
 
-    os.makedirs("data", exist_ok=True)
-    count = 0
+    counts = {}
+
+    for name in CLASSES:
+        folder = os.path.join("data", name)
+        os.makedirs(folder, exist_ok=True)
+        counts[name] = 0
+
+    label = CLASSES[0]
 
     while True:
         ok, frame = cap.read()
@@ -18,20 +26,30 @@ def main():
         if not ok:
             break
 
-        cv2.imshow("collect", frame)
+        view = frame.copy()
+
+        cv2.putText(view, label, (10, 30),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.8,
+                    (255, 255, 255), 2)
+
+        cv2.imshow("collect", view)
 
         key = cv2.waitKey(1) & 0xFF
 
         if key == ord("q"):
             break
 
+        if ord("1") <= key <= ord("6"):
+            label = CLASSES[key - ord("1")]
+            print("Selected:", label)
+
         if key == ord(" "):
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-            path = os.path.join("data", stamp + ".jpg")
+            path = os.path.join("data", label, stamp + ".jpg")
 
             if cv2.imwrite(path, frame):
-                count += 1
-                print("Saved image", count)
+                counts[label] += 1
+                print(label, counts[label])
             else:
                 print("Could not save image")
 
