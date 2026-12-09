@@ -3,12 +3,67 @@ import os
 import time
 import argparse
 import csv
+import urllib.request
+import mediapipe as mp
+
 from datetime import datetime
+from mediapipe.tasks.python import BaseOptions, vision
 
 CLASSES = ["open_palm", "thumbs_up", "peace", "call_me", "rock", "none"]
 
 SAVE_FPS = 4
 CLIP_IMAGES = 60
+
+MODEL_PATH = "models/hand_landmarker.task"
+MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task"
+
+
+def load_detector():
+    if not os.path.exists(MODEL_PATH):
+        os.makedirs("models", exist_ok=True)
+
+        print("Downloading hand detection model")
+        urllib.request.urlretrieve(MODEL_URL, MODEL_PATH)
+
+    options = vision.HandLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=MODEL_PATH),
+        running_mode=vision.RunningMode.VIDEO,
+        num_hands=1
+    )
+
+    detector = vision.HandLandmarker.create_from_options(options)
+
+    return detector
+
+
+def find_hand(detector, frame, timestamp):
+    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    image = mp.Image(
+        image_format=mp.ImageFormat.SRGB,
+        data=rgb
+    )
+
+    result = detector.detect_for_video(image, timestamp)
+
+    if len(result.hand_landmarks) == 0:
+        return None
+
+    h, w = frame.shape[:2]
+
+    xs = []
+    ys = []
+
+    for point in result.hand_landmarks[0]:
+        xs.append(int(point.x * w))
+        ys.append(int(point.y * h))
+
+    x1 = min(xs)
+    y1 = min(ys)
+    x2 = max(xs)
+    y2 = max(ys)
+
+    return x1, y1, x2, y2
 
 
 def log_session(session):
@@ -66,11 +121,16 @@ def main():
             if file.endswith(".jpg"):
                 counts[name] += 1
 
+    detector = load_detector()
+
     label = CLASSES[0]
 
     recording = False
     clip_count = 0
     last_save = 0
+
+    start = time.monotonic()
+    last_timestamp = -1
 
     while True:
         ok, frame = cap.read()
@@ -79,6 +139,15 @@ def main():
             break
 
         now = time.monotonic()
+
+        timestamp = int((now - start) * 1000)
+
+        if timestamp <= last_timestamp:
+            timestamp = last_timestamp + 1
+
+        last_timestamp = timestamp
+
+        box = find_hand(detector, frame, timestamp)
 
         if recording:
             if now - last_save >= 1 / SAVE_FPS:
@@ -89,6 +158,7 @@ def main():
                     counts[label] += 1
                     clip_count += 1
                     last_save = now
+
                 else:
                     print("Could not save image")
                     recording = False
@@ -98,6 +168,11 @@ def main():
                     print("Finished recording", label)
 
         view = frame.copy()
+
+        if box is not None:
+            x1, y1, x2, y2 = box
+            cv2.rectangle(view, (x1, y1), (x2, y2),
+                          (0, 255, 0), 2)
 
         cv2.putText(view, label + ": " + str(counts[label]),
                     (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
@@ -126,6 +201,7 @@ def main():
             if recording:
                 recording = False
                 print("Stopped recording")
+
             else:
                 recording = True
                 clip_count = 0
@@ -134,6 +210,7 @@ def main():
 
     cap.release()
     cv2.destroyAllWindows()
+    detector.close()
 
 
 if __name__ == "__main__":
