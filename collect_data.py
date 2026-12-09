@@ -1,6 +1,8 @@
 import cv2
 import os
 import time
+import argparse
+import csv
 from datetime import datetime
 
 CLASSES = ["open_palm", "thumbs_up", "peace", "call_me", "rock", "none"]
@@ -8,19 +10,61 @@ CLASSES = ["open_palm", "thumbs_up", "peace", "call_me", "rock", "none"]
 SAVE_FPS = 4
 CLIP_IMAGES = 60
 
+
+def log_session(session):
+    if os.path.exists("sessions.csv"):
+        with open("sessions.csv", "r", newline="") as f:
+            reader = csv.reader(f)
+
+            for row in reader:
+                if len(row) > 0 and row[0] == session:
+                    print("Continuing existing session")
+                    return
+
+    print("Creating new session:", session)
+
+    hand = input("Whose hand: ")
+    notes = input("Recording conditions / notes: ")
+
+    new_file = not os.path.exists("sessions.csv")
+
+    with open("sessions.csv", "a", newline="") as f:
+        writer = csv.writer(f)
+
+        if new_file:
+            writer.writerow(["session", "hand", "notes"])
+
+        writer.writerow([session, hand, notes])
+
+
 def main():
-    cap = cv2.VideoCapture(0)
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--session", type=int, required=True)
+    parser.add_argument("--camera", type=int, default=0)
+    args = parser.parse_args()
+
+    session = "session_" + str(args.session).zfill(2)
+
+    cap = cv2.VideoCapture(args.camera)
 
     if not cap.isOpened():
         print("Could not open camera")
         return
 
+    log_session(session)
+
+    data_folder = os.path.join("data", session)
     counts = {}
 
     for name in CLASSES:
-        folder = os.path.join("data", name)
+        folder = os.path.join(data_folder, name)
         os.makedirs(folder, exist_ok=True)
+
         counts[name] = 0
+
+        for file in os.listdir(folder):
+            if file.endswith(".jpg"):
+                counts[name] += 1
 
     label = CLASSES[0]
 
@@ -39,7 +83,7 @@ def main():
         if recording:
             if now - last_save >= 1 / SAVE_FPS:
                 stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-                path = os.path.join("data", label, stamp + ".jpg")
+                path = os.path.join(data_folder, label, stamp + ".jpg")
 
                 if cv2.imwrite(path, frame):
                     counts[label] += 1
