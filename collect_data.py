@@ -9,7 +9,7 @@ import mediapipe as mp
 from datetime import datetime
 from mediapipe.tasks.python import BaseOptions, vision
 
-CLASSES = ["open_palm", "thumbs_up", "peace", "call_me", "rock", "none"]
+CLASSES = ["finger_up", "finger_down", "thumb_left", "thumb_right", "fist", "open_palm", "none"]
 SAVE_FPS = 4
 CLIP_IMAGES = 60
 MODEL_PATH = "models/hand_landmarker.task"
@@ -149,6 +149,9 @@ def main():
             if file.endswith(".jpg"):
                 counts[name] += 1
 
+    for i in range(len(CLASSES)):
+        print(i + 1, CLASSES[i])
+
     detector = load_detector()
     label = CLASSES[0]
     recording = False
@@ -196,6 +199,8 @@ def main():
             x1, y1, x2, y2 = box
             cv2.rectangle(view, (x1, y1), (x2, y2), (0, 255, 0), 2)
 
+        view = cv2.flip(frame, 1)
+
         cv2.putText(view, label + ": " + str(counts[label]),
                     (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
                     0.8, (255, 255, 255), 2)
@@ -212,7 +217,7 @@ def main():
             break
 
         if not recording:
-            if ord("1") <= key <= ord("6"):
+            if ord("1") <= key < ord("1") + len(CLASSES):
                 label = CLASSES[key - ord("1")]
                 print("Selected:", label)
 

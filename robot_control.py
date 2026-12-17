@@ -16,16 +16,18 @@ def move_joint(model, data, name, change):
 
 
 def control_robot(model, data, gesture):
-    if gesture == 'open_palm':
-        move_joint(model, data, 'gripper', 0.15)
-    elif gesture == 'thumbs_up':
-        move_joint(model, data, 'shoulder_lift', 0.10)
-    elif gesture == 'peace':
-        move_joint(model, data, 'shoulder_pan', 0.10)
-    elif gesture == 'call_me':
+    if gesture == 'finger_up':
         move_joint(model, data, 'shoulder_lift', -0.10)
-    elif gesture == 'rock':
+    elif gesture == 'finger_down':
+        move_joint(model, data, 'shoulder_lift', 0.10)
+    elif gesture == 'thumb_left':
+        move_joint(model, data, 'shoulder_pan', -0.10)
+    elif gesture == 'thumb_right':
+        move_joint(model, data, 'shoulder_pan', 0.10)
+    elif gesture == 'fist':
         move_joint(model, data, 'gripper', -0.15)
+    elif gesture == 'open_palm':
+        move_joint(model, data, 'gripper', 0.15)
     # 'none' leaves the target positions unchanged
 
 
@@ -36,15 +38,15 @@ def main():
     model = mujoco.MjModel.from_xml_path(SCENE)
     data = mujoco.MjData(model)
 
-    gestures = ['open_palm', 'thumbs_up', 'peace', 'call_me', 'rock', 'none']
+    gestures = ['finger_up', 'finger_down', 'thumb_left', 'thumb_right', 'fist', 'open_palm', 'none']
     keys = SimpleQueue()
 
     # The viewer calls this when a key is pressed.
     def key_callback(key):
-        if ord('1') <= key <= ord('6'):
+        if ord('1') <= key < ord('1') + len(gestures):
             keys.put(key - ord('1'))
 
-    print('Press 1-6 in the simulator to test gestures.')
+    print('Press 1-7 in the simulator to test gestures.')
 
     with mujoco.viewer.launch_passive(model, data, key_callback=key_callback) as viewer:
         while viewer.is_running():

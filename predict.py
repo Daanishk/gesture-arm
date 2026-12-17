@@ -34,7 +34,7 @@ class CNNModel(nn.Module):
         self.linear_relu_stack = nn.Sequential(
             nn.Linear(16*16*128, 128),
             nn.ReLU(),
-            nn.Linear(128, 6)
+            nn.Linear(128, len(CLASSES))
         )
 
     def forward(self, x):
@@ -84,18 +84,16 @@ def main():
             return
 
         detector = load_detector()
+        last_timestamp = -1
+        last_gesture = None
+        same_count = 0
+        next_move = 0
+        start = time.monotonic()
+        last_frame = start
+        physics_time = 0
+        dt = robot_model.opt.timestep
 
         with mujoco.viewer.launch_passive(robot_model, robot_data) as viewer:
-            start = time.monotonic()
-            last_timestamp = -1
-            last_step = start
-            physics_time = 0
-
-            last_gesture = 'none'
-            same_count = 0
-            gesture_start = start
-            last_command = start
-
             while viewer.is_running():
                 ok, frame = cap.read()
                 if not ok:
@@ -106,45 +104,43 @@ def main():
                 last_timestamp = timestamp
 
                 box = find_hand(detector, frame, timestamp)
-                gesture = 'none'
-                text = 'No hand detected'
-
+                gesture = None
                 if box is not None:
                     crop = crop_hand(frame, box)
                     if crop is not None:
                         gesture = predict(model, crop, preprocess, device)
-                        text = gesture
 
                 now = time.monotonic()
 
-                # Check that the gesture stays the same before moving.
-                if gesture == last_gesture:
-                    same_count += 1
-                else:
+                # Wait for a stable gesture before moving the arm.
+                if gesture != last_gesture:
                     last_gesture = gesture
-                    same_count = 1
-                    gesture_start = now
+                    same_count = 0
+                    next_move = now + 0.2
+                same_count += 1
 
                 with viewer.lock():
-                    if gesture != 'none' and same_count >= 3:
-                        if now - gesture_start >= 0.2 and now - last_command >= 0.2:
-                            control_robot(robot_model, robot_data, gesture)
-                            last_command = now
+                    if gesture not in (None, 'none') and same_count >= 3 and now >= next_move:
+                        control_robot(robot_model, robot_data, gesture)
+                        next_move = now + 0.2
 
-                    physics_time += min(now - last_step, 0.1)
-                    last_step = now
-                    while physics_time >= robot_model.opt.timestep:
+                    # Catch up the physics between webcam frames.
+                    physics_time += min(now - last_frame, 0.1)
+                    last_frame = now
+                    while physics_time >= dt:
                         mujoco.mj_step(robot_model, robot_data)
-                        physics_time -= robot_model.opt.timestep
+                        physics_time -= dt
 
                 viewer.sync()
 
-                cv2.putText(frame, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
-                            0.8, (0, 255, 0), 2)
-                cv2.imshow('predict', frame)
+                text = gesture if gesture is not None else 'No hand detected'
 
-                key = cv2.waitKey(1) & 0xFF
-                if key == ord('q'):
+                view = cv2.flip(frame, 1)
+                cv2.putText(view, text, (10, 30), cv2.FONT_HERSHEY_SIMPLEX,
+                            0.8, (0, 255, 0), 2)
+                cv2.imshow('predict', view)
+
+                if cv2.waitKey(1) & 0xFF == ord('q'):
                     break
     finally:
         cap.release()
